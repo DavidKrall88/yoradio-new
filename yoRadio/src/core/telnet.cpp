@@ -469,7 +469,7 @@ void Telnet::on_input(const char* str, uint8_t clientId) {
     printf(clientId, "...REBOOTING...\n> ");
     memset(cmBuf, 0, sizeof(cmBuf));
     snprintf(cmBuf, sizeof(cmBuf), "%s\t%s", ssidbuf, passbuff);
-    config.saveWifiFromNextion(cmBuf);
+    config.saveWifiFromPost(cmBuf);
     return;
   }
   if (strcmp(str, "wifi.status") == 0 || strcmp(str, "status") == 0) {

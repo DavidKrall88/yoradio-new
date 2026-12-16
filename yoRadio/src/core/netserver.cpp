@@ -142,7 +142,7 @@ void NetServer::chunkedHtmlPage(const String& contentType, AsyncWebServerRequest
 #else
   #define DSP_CAN_FLIPPED false
 #endif
-#if !defined(HIDE_WEATHER) && (!defined(DUMMYDISPLAY) && !defined(USE_NEXTION))
+#if !defined(HIDE_WEATHER) && !defined(DUMMYDISPLAY)
   #define SHOW_WEATHER  true
 #else
   #define SHOW_WEATHER  false
@@ -181,7 +181,7 @@ void NetServer::processQueue(){
         getPlaylist(clientId); break;
       }
       case GETACTIVE: {
-          bool dbgact = false, nxtn=false;
+          bool dbgact = false;
           //String act = F("\"group_wifi\",");
           nsBuf[0]='\0';
           APPEND_GROUP("group_wifi");
@@ -189,18 +189,13 @@ void NetServer::processQueue(){
                                                                 //act += F("\"group_system\",");
                                                                 APPEND_GROUP("group_system");
             if (BRIGHTNESS_PIN != 255 || DSP_CAN_FLIPPED || DSP_MODEL == DSP_NOKIA5110 || dbgact)    APPEND_GROUP("group_display");
-          #ifdef USE_NEXTION
-                                                                APPEND_GROUP("group_nextion");
-            if (!SHOW_WEATHER || dbgact)                        APPEND_GROUP("group_weather");
-            nxtn=true;
-          #endif
-                                                              #if defined(LCD_I2C) || defined(DSP_OLED)
-                                                                APPEND_GROUP("group_oled");
-                                                              #endif
-                                                              #if !defined(HIDE_VU) && !defined(DUMMYDISPLAY)
-                                                                APPEND_GROUP("group_vu");
-                                                              #endif
-            if (BRIGHTNESS_PIN != 255 || nxtn || dbgact)        APPEND_GROUP("group_brightness");
+            #if defined(LCD_I2C) || defined(DSP_OLED)
+              APPEND_GROUP("group_oled");
+            #endif
+            #if !defined(HIDE_VU) && !defined(DUMMYDISPLAY)
+              APPEND_GROUP("group_vu");
+            #endif
+            if (BRIGHTNESS_PIN != 255 || dbgact)        APPEND_GROUP("group_brightness");
             if (DSP_CAN_FLIPPED || dbgact)                      APPEND_GROUP("group_tft");
             if (TS_MODEL != TS_MODEL_UNDEFINED || dbgact)       APPEND_GROUP("group_touch");
             if (DSP_MODEL == DSP_NOKIA5110)                     APPEND_GROUP("group_nokia");
@@ -624,7 +619,7 @@ void handleIndex(AsyncWebServerRequest * request) {
         netserver.nsBuf[0]='\0';
         snprintf(netserver.nsBuf, sizeof(netserver.nsBuf), "%s\t%s", request->arg("ssid").c_str(), request->arg("pass").c_str());
         request->redirect("/");
-        config.saveWifiFromNextion(netserver.nsBuf);
+        config.saveWifiFromPost(netserver.nsBuf);
         return;
       }
       request->redirect("/"); 

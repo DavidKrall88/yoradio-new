@@ -60,7 +60,6 @@ https://aliexpress.com/item/32965676064.html
 - or **LCD2004** 20x4 I2C https://aliexpress.com/item/32783128355.html
 - or **LCD2004** 20x4 without I2C https://aliexpress.com/item/32783128355.html
 - or **ILI9225** 2.0' 220x176 SPI https://aliexpress.com/item/32952021835.html
-- or **Nextion displays** - [more info](https://github.com/e2002/yoradio/tree/main/nextion)
 - or **ST7796** 3.5' 480x320 SPI https://aliexpress.com/item/1005004632953455.html?sku_id=12000029911293172
 - or **GC9A01A** 1.28' 240x240 https://aliexpress.com/item/1005004069703494.html?sku_id=12000029869654615
 - or **ILI9488** 3.5' 480x320 SPI https://aliexpress.com/item/1005001999296476.html?sku_id=12000018365356570
