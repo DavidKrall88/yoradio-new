@@ -2,10 +2,12 @@
 #define _display_l10n_h
 namespace LANG{
 //==================================================
-#if L10N_LANGUAGE==RU
-  #define L10N_PATH "../../../locale/displayL10n_ru.h"
-#else
+#if L10N_LANGUAGE == HU
+  #define L10N_PATH "../../../locale/displayL10n_hu.h"
+#elif L10N_LANGUAGE == EN
   #define L10N_PATH "../../../locale/displayL10n_en.h"
+#elif L10N_LANGUAGE == DE
+  #define L10N_PATH "../../../locale/displayL10n_de.h"
 #endif
 
 #if __has_include("../../../locale/displayL10n_custom.h")

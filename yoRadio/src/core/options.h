@@ -469,9 +469,10 @@ The connection tables are located here https://github.com/e2002/yoradio#connecti
 #endif
 
 #define EN  1
-#define RU  2
+#define HU  2
+#define DE  3
 #ifndef L10N_LANGUAGE
-  #define L10N_LANGUAGE EN
+  #define L10N_LANGUAGE HU
 #endif
 
 #include <SPI.h>
