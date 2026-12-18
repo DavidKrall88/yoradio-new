@@ -584,7 +584,7 @@ void Audio::showstreamtitle(const char* ml) {
 //---------------------------------------------------------------------------------------------------------------------
 void Audio::loop(){
     // - localfile - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
-    if(m_f_localfile) {                                      // Playing file fron SPIFFS or SD?
+    if(m_f_localfile) {                                      // Playing file from LittleFS or SD?
         processLocalFile();
     }
     // - webstream - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -

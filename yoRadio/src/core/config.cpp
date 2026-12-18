@@ -26,20 +26,23 @@ void u8fix(char *src){
 }
 
 bool Config::_isFSempty() {
-  const char* reqiredFiles[] = {"dragpl.js.gz","ir.css.gz","irrecord.html.gz","ir.js.gz","logo.svg.gz","options.html.gz","player.html.gz","script.js.gz",
-                                "style.css.gz","updform.html.gz","theme.css"};
-  const uint8_t reqiredFilesSize = 11;
-  char fullpath[28];
-  if(SPIFFS.exists("/www/settings.html")) SPIFFS.remove("/www/settings.html");
-  if(SPIFFS.exists("/www/update.html")) SPIFFS.remove("/www/update.html");
-  if(SPIFFS.exists("/www/index.html")) SPIFFS.remove("/www/index.html");
-  if(SPIFFS.exists("/www/ir.html")) SPIFFS.remove("/www/ir.html");
-  if(SPIFFS.exists("/www/elogo.png")) SPIFFS.remove("/www/elogo.png");
-  if(SPIFFS.exists("/www/elogo84.png")) SPIFFS.remove("/www/elogo84.png");
-  for (uint8_t i=0; i<reqiredFilesSize; i++){
-    sprintf(fullpath, "/www/%s", reqiredFiles[i]);
-    if(!SPIFFS.exists(fullpath)) {
-      Serial.println(fullpath);
+  const char* reqiredFiles[] = {"dragpl.js","ir.css","irrecord.html","ir.js","logo.svg","options.html","player.html","script.js",
+                                "style.css","updform.html","theme.css"};
+  const size_t reqiredFilesSize = sizeof(reqiredFiles) / sizeof(reqiredFiles[0]);
+  char fullpath[32];
+  if(LittleFS.exists("/www/settings.html")) LittleFS.remove("/www/settings.html");
+  if(LittleFS.exists("/www/update.html")) LittleFS.remove("/www/update.html");
+  if(LittleFS.exists("/www/index.html")) LittleFS.remove("/www/index.html");
+  if(LittleFS.exists("/www/ir.html")) LittleFS.remove("/www/ir.html");
+  if(LittleFS.exists("/www/elogo.png")) LittleFS.remove("/www/elogo.png");
+  if(LittleFS.exists("/www/elogo84.png")) LittleFS.remove("/www/elogo84.png");
+  for (size_t i = 0; i < reqiredFilesSize; i++) {
+    snprintf(fullpath, sizeof(fullpath), "/www/%s", reqiredFiles[i]);
+    bool plain = LittleFS.exists(fullpath);
+    snprintf(fullpath, sizeof(fullpath), "/www/%s.gz", reqiredFiles[i]);
+    bool gz = LittleFS.exists(fullpath);
+    if (!plain && !gz) {
+      Serial.printf("[FS] Missing: /www/%s(.gz)\n", reqiredFiles[i]);
       return true;
     }
   }
@@ -77,7 +80,7 @@ void Config::init() {
   #endif
 #endif
   eepromRead(EEPROM_START, store);
-  bootInfo(); // https://github.com/e2002/yoradio/pull/149
+  bootInfo();
   if (store.config_set != 4262) {
     setDefaults();
   }
@@ -87,18 +90,18 @@ void Config::init() {
   store.play_mode = store.play_mode & 0b11;
   if(store.play_mode>1) store.play_mode=PM_WEB;
   _initHW();
-  if (!SPIFFS.begin(true)) {
-    Serial.println("##[ERROR]#\tSPIFFS Mount Failed");
+  if (!LittleFS.begin(true)) {
+    Serial.println("##[ERROR]#\tLittleFS Mount Failed");
     return;
   }
-  BOOTLOG("SPIFFS mounted");
+  BOOTLOG("LittleFS mounted");
   emptyFS = _isFSempty();
-  if(emptyFS) BOOTLOG("SPIFFS is empty!");
+  if(emptyFS) BOOTLOG("LittleFS is empty!");
   ssidsCount = 0;
   #ifdef USE_SD
-  _SDplaylistFS = getMode()==PM_SDCARD?&sdman:(true?&SPIFFS:_SDplaylistFS);
+  _SDplaylistFS = getMode()==PM_SDCARD?&sdman:(true?&LittleFS:_SDplaylistFS);
   #else
-  _SDplaylistFS = &SPIFFS;
+  _SDplaylistFS = &LittleFS;
   #endif
   _bootDone=false;
   setTimeConf();
@@ -163,7 +166,7 @@ void Config::changeMode(int newmode){
     store.play_mode=(playMode_e)newmode;
   }
   saveValue(&store.play_mode, store.play_mode, true, true);
-  _SDplaylistFS = getMode()==PM_SDCARD?&sdman:(true?&SPIFFS:_SDplaylistFS);
+  _SDplaylistFS = getMode()==PM_SDCARD?&sdman:(true?&LittleFS:_SDplaylistFS);
   if(getMode()==PM_SDCARD){
     if(pir) player.sendCommand({PR_STOP, 0});
     display.putRequest(NEWMODE, SDCHANGE);
@@ -209,11 +212,11 @@ void Config::initSDPlaylist() {
 #endif //#ifdef USE_SD
 }
 
-bool Config::spiffsCleanup(){
-  bool ret = (SPIFFS.exists(PLAYLIST_SD_PATH)) || (SPIFFS.exists(INDEX_SD_PATH)) || (SPIFFS.exists(INDEX_PATH));
-  if(SPIFFS.exists(PLAYLIST_SD_PATH)) SPIFFS.remove(PLAYLIST_SD_PATH);
-  if(SPIFFS.exists(INDEX_SD_PATH)) SPIFFS.remove(INDEX_SD_PATH);
-  if(SPIFFS.exists(INDEX_PATH)) SPIFFS.remove(INDEX_PATH);
+bool Config::littlefsCleanup(){
+  bool ret = (LittleFS.exists(PLAYLIST_SD_PATH)) || (LittleFS.exists(INDEX_SD_PATH)) || (LittleFS.exists(INDEX_PATH));
+  if(LittleFS.exists(PLAYLIST_SD_PATH)) LittleFS.remove(PLAYLIST_SD_PATH);
+  if(LittleFS.exists(INDEX_SD_PATH)) LittleFS.remove(INDEX_SD_PATH);
+  if(LittleFS.exists(INDEX_PATH)) LittleFS.remove(INDEX_PATH);
   return ret;
 }
 
@@ -696,12 +699,12 @@ void Config::setStation(const char* station) {
 }
 
 void Config::indexPlaylist() {
-  File playlist = SPIFFS.open(PLAYLIST_PATH, "r");
+  File playlist = LittleFS.open(PLAYLIST_PATH, "r");
   if (!playlist) {
     return;
   }
   int sOvol;
-  File index = SPIFFS.open(INDEX_PATH, "w");
+  File index = LittleFS.open(INDEX_PATH, "w");
   while (playlist.available()) {
     uint32_t pos = playlist.position();
     if (parseCSV(playlist.readStringUntil('\n').c_str(), tmpBuf, tmpBuf2, sOvol)) {
@@ -714,10 +717,10 @@ void Config::indexPlaylist() {
 
 void Config::initPlaylist() {
   //store.countStation = 0;
-  if (!SPIFFS.exists(INDEX_PATH)) indexPlaylist();
+  if (!LittleFS.exists(INDEX_PATH)) indexPlaylist();
 
-  /*if (SPIFFS.exists(INDEX_PATH)) {
-    File index = SPIFFS.open(INDEX_PATH, "r");
+  /*if (LittleFS.exists(INDEX_PATH)) {
+    File index = LittleFS.open(INDEX_PATH, "r");
     store.countStation = index.size() / 4;
     index.close();
     saveValue(&store.countStation, store.countStation, true, true);
@@ -886,7 +889,7 @@ bool Config::parseSsid(const char* line, char* ssid, char* pass) {
 }
 
 bool Config::saveWifiFromPost(const char* post){
-  File file = SPIFFS.open(SSIDS_PATH, "w");
+  File file = LittleFS.open(SSIDS_PATH, "w");
   if (!file) {
     return false;
   } else {
@@ -898,9 +901,9 @@ bool Config::saveWifiFromPost(const char* post){
 }
 
 bool Config::saveWifi() {
-  if (!SPIFFS.exists(TMP_PATH)) return false;
-  SPIFFS.remove(SSIDS_PATH);
-  SPIFFS.rename(TMP_PATH, SSIDS_PATH);
+  if (!LittleFS.exists(TMP_PATH)) return false;
+  LittleFS.remove(SSIDS_PATH);
+  LittleFS.rename(TMP_PATH, SSIDS_PATH);
   ESP.restart();
   return true;
 }
@@ -914,7 +917,7 @@ void Config::setTimeConf(){
 }
 
 bool Config::initNetwork() {
-  File file = SPIFFS.open(SSIDS_PATH, "r");
+  File file = LittleFS.open(SSIDS_PATH, "r");
   if (!file || file.isDirectory()) {
     return false;
   }

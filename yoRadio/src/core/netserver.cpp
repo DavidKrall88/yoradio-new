@@ -1,6 +1,6 @@
 #include "options.h"
 #include "Arduino.h"
-#include <SPIFFS.h>
+#include <LittleFS.h>
 #include <Update.h>
 #include "config.h"
 #include "netserver.h"
@@ -17,6 +17,10 @@
 
 #if DSP_MODEL==DSP_DUMMY
 #define DUMMYDISPLAY
+#endif
+
+#ifndef U_LITTLEFS
+  #define U_LITTLEFS U_SPIFFS
 #endif
 
 #ifdef USE_SD
@@ -82,7 +86,7 @@ bool NetServer::begin(bool quiet) {
   webserver.onNotFound(handleNotFound);
   webserver.onFileUpload(handleUpload);
 
-  webserver.serveStatic("/", SPIFFS, "/www/").setCacheControl("max-age=31536000");
+  webserver.serveStatic("/", LittleFS, "/www/").setCacheControl("max-age=31536000");
 #ifdef CORS_DEBUG
   DefaultHeaders::Instance().addHeader(F("Access-Control-Allow-Origin"), F("*"));
   DefaultHeaders::Instance().addHeader(F("Access-Control-Allow-Headers"), F("content-type"));
@@ -102,7 +106,7 @@ size_t NetServer::chunkedHtmlPageCallback(uint8_t* buffer, size_t maxLen, size_t
   if(sdpl){
     requiredfile = config.SDPLFS()->open(netserver.chunkedPathBuffer, "r");
   }else{
-    requiredfile = SPIFFS.open(netserver.chunkedPathBuffer, "r");
+    requiredfile = LittleFS.open(netserver.chunkedPathBuffer, "r");
   }
   if (!requiredfile) return 0;
   size_t filesize = requiredfile.size();
@@ -404,7 +408,7 @@ int NetServer::_readPlaylistLine(File &file, char * line, size_t size){
 bool NetServer::importPlaylist() {
   if(config.getMode()==PM_SDCARD) return false;
   //player.sendCommand({PR_STOP, 0});
-  File tempfile = SPIFFS.open(TMP_PATH, "r");
+  File tempfile = LittleFS.open(TMP_PATH, "r");
   if (!tempfile) {
     return false;
   }
@@ -413,12 +417,12 @@ bool NetServer::importPlaylist() {
   _readPlaylistLine(tempfile, linePl, sizeof(linePl)-1);
   if (config.parseCSV(linePl, nsBuf, nsBuf2, sOvol)) {
     tempfile.close();
-    SPIFFS.rename(TMP_PATH, PLAYLIST_PATH);
+    LittleFS.rename(TMP_PATH, PLAYLIST_PATH);
     requestOnChange(PLAYLISTSAVED, 0);
     return true;
   }
   if (config.parseJSON(linePl, nsBuf, nsBuf2, sOvol)) {
-    File playlistfile = SPIFFS.open(PLAYLIST_PATH, "w");
+    File playlistfile = LittleFS.open(PLAYLIST_PATH, "w");
     snprintf(linePl, sizeof(linePl)-1, "%s\t%s\t%d", nsBuf, nsBuf2, 0);
     playlistfile.println(linePl);
     while (tempfile.available()) {
@@ -431,12 +435,12 @@ bool NetServer::importPlaylist() {
     playlistfile.flush();
     playlistfile.close();
     tempfile.close();
-    SPIFFS.remove(TMP_PATH);
+    LittleFS.remove(TMP_PATH);
     requestOnChange(PLAYLISTSAVED, 0);
     return true;
   }
   tempfile.close();
-  SPIFFS.remove(TMP_PATH);
+  LittleFS.remove(TMP_PATH);
   return false;
 }
 
@@ -458,13 +462,13 @@ void handleUpload(AsyncWebServerRequest *request, String filename, size_t index,
     if (!index) {
       if(filename!="tempwifi.csv"){
         //player.sendCommand({PR_STOP, 0});
-        if(SPIFFS.exists(PLAYLIST_PATH)) SPIFFS.remove(PLAYLIST_PATH);
-        if(SPIFFS.exists(INDEX_PATH)) SPIFFS.remove(INDEX_PATH);
-        if(SPIFFS.exists(PLAYLIST_SD_PATH)) SPIFFS.remove(PLAYLIST_SD_PATH);
-        if(SPIFFS.exists(INDEX_SD_PATH)) SPIFFS.remove(INDEX_SD_PATH);
+        if(LittleFS.exists(PLAYLIST_PATH)) LittleFS.remove(PLAYLIST_PATH);
+        if(LittleFS.exists(INDEX_PATH)) LittleFS.remove(INDEX_PATH);
+        if(LittleFS.exists(PLAYLIST_SD_PATH)) LittleFS.remove(PLAYLIST_SD_PATH);
+        if(LittleFS.exists(INDEX_SD_PATH)) LittleFS.remove(INDEX_SD_PATH);
       }
-      freeSpace = (float)SPIFFS.totalBytes()/100*68-SPIFFS.usedBytes();
-      request->_tempFile = SPIFFS.open(TMP_PATH , "w");
+      freeSpace = (float)LittleFS.totalBytes()/100*68-LittleFS.usedBytes();
+      request->_tempFile = LittleFS.open(TMP_PATH , "w");
     }else{
       
     }
@@ -479,7 +483,7 @@ void handleUpload(AsyncWebServerRequest *request, String filename, size_t index,
     }
   }else if(request->url()=="/update"){
     if (!index) {
-      int target = (request->getParam("updatetarget", true)->value() == "spiffs") ? U_SPIFFS : U_FLASH;
+      int target = (request->getParam("updatetarget", true)->value() == "spiffs") ? U_LITTLEFS : U_FLASH;
       Serial.printf("Update Start: %s\n", filename.c_str());
       player.sendCommand({PR_STOP, 0});
       display.putRequest(NEWMODE, UPDATING);
@@ -508,7 +512,7 @@ void handleUpload(AsyncWebServerRequest *request, String filename, size_t index,
       player.sendCommand({PR_STOP, 0});
       String spath = "/www/";
       if(filename=="playlist.csv" || filename=="wifi.csv") spath = "/data/";
-      request->_tempFile = SPIFFS.open(spath + filename , "w");
+      request->_tempFile = LittleFS.open(spath + filename , "w");
     }
     if (len) {
       request->_tempFile.write(data, len);
@@ -651,8 +655,8 @@ void handleIndex(AsyncWebServerRequest * request) {
     if(paramsNr==1){
       AsyncWebParameter* p = request->getParam(0);
       if(cmd.exec(p->name().c_str(),p->value().c_str())) {
-        if(p->name()=="reset" || p->name()=="clearspiffs") request->redirect("/");
-        if(p->name()=="clearspiffs") { delay(100); ESP.restart(); }
+        if(p->name()=="reset" || p->name()=="clearlittlefs") request->redirect("/");
+        if(p->name()=="clearlittlefs") { delay(100); ESP.restart(); }
         request->send(200, "text/plain", "");
         return;
       }

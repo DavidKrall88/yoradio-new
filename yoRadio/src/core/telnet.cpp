@@ -278,7 +278,7 @@ void Telnet::on_input(const char* str, uint8_t clientId) {
     }
     if (strcmp(str, "cli.list") == 0 || strcmp(str, "list") == 0) {
       printf(clientId, "#CLI.LIST#\n");
-      File file = SPIFFS.open(PLAYLIST_PATH, "r");
+      File file = LittleFS.open(PLAYLIST_PATH, "r");
       if (!file || file.isDirectory()) {
         return;
       }
@@ -431,7 +431,7 @@ void Telnet::on_input(const char* str, uint8_t clientId) {
   }
   if (strcmp(str, "wifi.con") == 0 || strcmp(str, "conn") == 0) {
     printf(clientId, "#WIFI.CON#\n");
-    File file = SPIFFS.open(SSIDS_PATH, "r");
+    File file = LittleFS.open(SSIDS_PATH, "r");
     if (file && !file.isDirectory()) {
       uint8_t c = 1;
       while (file.available()) {
@@ -446,7 +446,7 @@ void Telnet::on_input(const char* str, uint8_t clientId) {
   }
   if (strcmp(str, "wifi.station") == 0 || strcmp(str, "station") == 0 || strcmp(str, "ssid") == 0) {
     printf(clientId, "#WIFI.STATION#\n");
-    File file = SPIFFS.open(SSIDS_PATH, "r");
+    File file = LittleFS.open(SSIDS_PATH, "r");
     if (file && !file.isDirectory()) {
       uint8_t c = 1;
       while (file.available()) {

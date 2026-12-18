@@ -3,7 +3,7 @@
 #pragma once
 #include "Arduino.h"
 #include <SPI.h>
-#include <SPIFFS.h>
+#include <LittleFS.h>
 #include <EEPROM.h>
 #include "../displays/widgets/widgetsconfig.h" //BitrateFormat
 
@@ -251,7 +251,7 @@ class Config {
     void setIrBtn(int val);
 #endif
     void resetSystem(const char *val, uint8_t clientId);
-    bool spiffsCleanup();
+    bool littlefsCleanup();
     void waitConnection();
     char * ipToStr(IPAddress ip);
     bool prepareForPlaying(uint16_t stationId);

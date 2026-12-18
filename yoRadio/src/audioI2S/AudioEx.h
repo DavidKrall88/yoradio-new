@@ -31,7 +31,7 @@
 #else
 #include <SD.h>
 #include <SD_MMC.h>
-#include <SPIFFS.h>
+#include <LittleFS.h>
 #include <FS.h>
 #include <FFat.h>
 #endif // SDFATFS_USED
