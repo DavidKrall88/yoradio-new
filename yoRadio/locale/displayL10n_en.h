@@ -79,9 +79,9 @@ const char        apSettFmt[]    PROGMEM = "SETTINGS PAGE ON: HTTP://%s/";
     #else
         #define WIND_UNIT "m/s"
     #endif
-    const char       weatherFmt[]    PROGMEM = "%s, %.1f\011C \007 feels like: %.1f\011C \007 pressure: %d мм \007 humidity: %d%% \007 wind: %.1f " WIND_UNIT " [%s]";
+    const char       weatherFmt[]    PROGMEM = "%s, %.1f°C \007 feels like: %.1f°C \007 pressure: %d hPa \007 humidity: %d%% \007 wind: %.1f " WIND_UNIT " [%s]";
 #else
-    const char       weatherFmt[]    PROGMEM = "%s, %.1f\011C \007 pressure: %d mm \007 humidity: %d%%";
+    const char       weatherFmt[]    PROGMEM = "%s, %.1f°C \007 pressure: %d hPa \007 humidity: %d%%";
 #endif
 
 const char     weatherUnits[]    PROGMEM = "metric";   /* standard, metric, imperial */
