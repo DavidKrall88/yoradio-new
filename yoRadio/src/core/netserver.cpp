@@ -12,6 +12,7 @@
 #include "controls.h"
 #include "commandhandler.h"
 #include "timekeeper.h"
+#include "fs_api_http.h"
 #include "../displays/dspcore.h"
 #include "../displays/widgets/widgetsconfig.h" //BitrateFormat
 
@@ -83,6 +84,7 @@ bool NetServer::begin(bool quiet) {
   while(nsQueue==NULL){;}
 
   webserver.on("/", HTTP_ANY, handleIndex);
+  fs_api_http::register_routes(webserver);
   webserver.onNotFound(handleNotFound);
   webserver.onFileUpload(handleUpload);
 
@@ -457,6 +459,9 @@ void NetServer::resetQueue(){
 }
 
 void handleUpload(AsyncWebServerRequest *request, String filename, size_t index, uint8_t *data, size_t len, bool final) {
+  if(fs_api_http::handle_manager_upload_chunk(request, filename, index, data, len, final)) {
+    return;
+  }
   static int freeSpace = 0;
   if(request->url()=="/upload"){
     if (!index) {
@@ -570,6 +575,9 @@ void handleNotFound(AsyncWebServerRequest * request) {
   if (request->method() == HTTP_POST) {
     if(request->url()=="/webboard"){ request->redirect("/"); return; } // <--post files from /data/www
     if(request->url()=="/upload"){ // <--upload playlist.csv or wifi.csv
+      if(fs_api_http::handle_manager_upload_post(request)) {
+        return;
+      }
       if (request->hasParam("plfile", true, true)) {
         netserver.importRequest = IMPL;
         request->send(200);
