@@ -8,6 +8,8 @@ namespace LANG{
   #define L10N_PATH "../../../locale/displayL10n_en.h"
 #elif L10N_LANGUAGE == DE
   #define L10N_PATH "../../../locale/displayL10n_de.h"
+#else
+  #define L10N_PATH "../../../locale/displayL10n_en.h"
 #endif
 
 #if __has_include("../../../locale/displayL10n_custom.h")
