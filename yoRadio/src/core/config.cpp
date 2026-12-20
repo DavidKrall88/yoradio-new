@@ -94,6 +94,8 @@ void Config::init() {
     Serial.println("##[ERROR]#\tLittleFS Mount Failed");
     return;
   }
+  if(!LittleFS.exists("/data"))
+    LittleFS.mkdir("/data");
   BOOTLOG("LittleFS mounted");
   emptyFS = _isFSempty();
   if(emptyFS) BOOTLOG("LittleFS is empty!");
