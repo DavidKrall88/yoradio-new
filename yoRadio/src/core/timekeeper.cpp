@@ -313,13 +313,10 @@ bool _getWeather() {
         if (cursor) { sscanf(cursor, "\"speed\":%f", &wind_speed); }else{ Serial.println("##WEATHER###: wind speed not found !"); result=false; }
         cursor = strstr(line, "\"deg\":");
         if (cursor) { sscanf(cursor, "\"deg\":%d", &wind_deg); }else{ Serial.println("##WEATHER###: wind deg not found !"); result=false; }
-        press = press / 1.333;
-
-
-
+        
         if(!result) return;
         
-        Serial.printf("##WEATHER###: description: %s, temp:%.1f C, pressure:%dmmHg, humidity:%d%%, wind: %d\n", desc, tempf, press, hum, (int)(wind_deg/22.5));
+        Serial.printf("##WEATHER###: description: %s, temp:%.1f C, pressure:%dhPa, humidity:%d%%, wind: %d\n", desc, tempf, press, hum, (int)(wind_deg/22.5));
         #ifdef WIND_SPEED_IN_KMH
           wind_speed *= 3.6f;
         #endif
