@@ -599,7 +599,7 @@ function continueLoading(mode){
           case "wifiexport": window.open(`http://${hostname}/data/wifi.csv`+"?"+new Date().getTime()); break;
           case "wifiupload": submitWiFi(); break;
           case "reboot": websocket.send("reboot=1"); rebootSystem('Rebooting...'); break;
-          case "format": websocket.send("format=1"); rebootSystem('Format SPIFFS. Rebooting...'); break;
+          case "format": websocket.send("format=1"); rebootSystem('Format LittleFS. Rebooting...'); break;
           case "reset":  websocket.send("reset=1");  rebootSystem('Reset settings. Rebooting...'); break;
           case "snuffle": toggleSnuffle(); break;
           case "rebootmdns": websocket.send(`mdnsname=${getId('mdns').value}`); websocket.send("rebootmdns=1"); break;
@@ -657,7 +657,7 @@ function doUpdate(el) {
     getId('updateprogress').hidden=false;
     getId('update_cancel_button').hidden=true;
     var formData = new FormData();
-    formData.append("updatetarget", getId('uploadtype1').checked?"firmware":"spiffs");
+    formData.append("updatetarget", getId('uploadtype1').checked?"firmware":"littlefs");
     formData.append("update", binfile);
     var xhr = new XMLHttpRequest();
     uploadWithError = false;

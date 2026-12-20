@@ -483,7 +483,7 @@ void handleUpload(AsyncWebServerRequest *request, String filename, size_t index,
     }
   }else if(request->url()=="/update"){
     if (!index) {
-      int target = (request->getParam("updatetarget", true)->value() == "spiffs") ? U_LITTLEFS : U_FLASH;
+      int target = (request->getParam("updatetarget", true)->value() == "littlefs") ? U_LITTLEFS : U_FLASH;
       Serial.printf("Update Start: %s\n", filename.c_str());
       player.sendCommand({PR_STOP, 0});
       display.putRequest(NEWMODE, UPDATING);

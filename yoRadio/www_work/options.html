@@ -3,7 +3,7 @@
     <h2 class="pagetitle" style="padding: 0;">Settings</h2>
     <div class="navigation group group_system hidden" id="navigation">
       <div class="navitem group group_system hidden" data-target="group_system">system</div>
-      <div class="navitem group group_display group_nextion hidden" data-target="group_display">screen</div>
+      <div class="navitem group group_display hidden" data-target="group_display">screen</div>
       <div class="navitem group group_controls hidden" data-target="group_controls">controls</div>
       <div class="navitem group group_timezone hidden" data-target="group_timezone">timezone</div>
       <div class="navitem group group_wifi hidden" data-target="group_wifi">wifi</div>
@@ -55,7 +55,7 @@
             <div class="fb local" data-command="webboard">Board</div>
           </div> 
         </section><a name="screen"></a>
-        <section class="group group_display group_oled group_nextion hidden" id="group_display">
+        <section class="group group_display group_oled hidden" id="group_display">
           <div class="title"><span>screen</span></div>
           <div class="reset" data-name="screen" title="reset"></div>
           <div class="flex-row">
@@ -63,7 +63,7 @@
             <div class="checkbox group_tft hidden" id="inv" data-command="invertdisplay"><div class="knob"></div>Invert screen</div>
             <div class="checkbox group_brightness group_oled hidden" id="dspon" data-command="screenon"><div class="knob"></div>Turn on</div>
           </div>
-          <div class="flex-row group group_tft group_oled group_nextion hidden">
+          <div class="flex-row group group_tft group_oled hidden">
             <div class="checkbox" id="nump" data-command="numplaylist"><div class="knob"></div>Numbered Playlist</div>
           </div>
           <div class="flex-row group group_brightness hidden">
@@ -81,7 +81,7 @@
             </div>
           </div>
           <div class="row-title"><span>screensaver</span></div>
-          <div class="flex-row group group_tft group_oled group_nextion hidden" style="margin-top:20px;">
+          <div class="flex-row group group_tft group_oled hidden" style="margin-top:20px;">
             <div class="inputwrap">
               <span class="inputtitle">while not playing</span>
               <div class="checkbox cbwtitle" id="scre" data-command="screensaverenabled"><div class="knob"></div></div>
@@ -95,7 +95,7 @@
               <input type="number" id="scrt" data-command="screensavertimeout" value="" maxlength="3" min="5" max="65520" />
             </div>
           </div>
-          <div class="flex-row group group_tft group_oled group_nextion hidden">
+          <div class="flex-row group group_tft group_oled hidden">
             <div class="inputwrap">
               <span class="inputtitle">while playing</span>
               <div class="checkbox cbwtitle" id="scrpe" data-command="screensaverplayingenabled"><div class="knob"></div></div>
@@ -279,7 +279,7 @@
           <div class="hr">&nbsp;</div>
           <div class="flex-row center" style="margin-top: 14px;">
             <div class="fb hl tool local" data-command="reboot" title="Reboot ESP">reboot</div>
-            <div class="fb tool local" data-command="format" title="Format SPIFFS">format</div>
+            <div class="fb tool local" data-command="format" title="Format LittleFS">format</div>
             <div class="fb tool local" data-command="reset" title="Reset settings">reset</div>
           </div>
         </section>
