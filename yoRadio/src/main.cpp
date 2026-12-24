@@ -11,6 +11,8 @@
 //#include "core/mqtt.h"
 #include "core/optionschecker.h"
 #include "core/timekeeper.h"
+#include <nvs.h>
+#include <Preferences.h>
 
 #if USE_OTA
 #if ESP_ARDUINO_VERSION >= ESP_ARDUINO_VERSION_VAL(3, 0, 0)
@@ -65,8 +67,25 @@ void setupOTA(){
 }
 #endif
 
+static void wifiNvsFix() {
+  Preferences pr;
+  if (!pr.begin("yoradio", false)) return;
+  if (pr.getUInt("corever", 0) != (uint32_t)ESP_ARDUINO_VERSION) {
+    nvs_handle_t h;
+    if (nvs_open("nvs.net80211", NVS_READWRITE, &h) == ESP_OK) {
+      nvs_erase_all(h);
+      nvs_commit(h);
+      nvs_close(h);
+    }
+    pr.putUInt("corever", (uint32_t)ESP_ARDUINO_VERSION);
+    Serial.println("##[BOOT]#\tWiFi NVS reset (core changed)");
+  }
+  pr.end();
+}
+
 void setup() {
   Serial.begin(115200);
+  wifiNvsFix();
   if(REAL_LEDBUILTIN!=255) pinMode(REAL_LEDBUILTIN, OUTPUT);
   if (yoradio_on_setup) yoradio_on_setup();
   pm.on_setup();
