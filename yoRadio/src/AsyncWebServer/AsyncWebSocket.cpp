@@ -20,6 +20,7 @@
 */
 #include "Arduino.h"
 #include "AsyncWebSocket.h"
+#include "WebMemory.h"
 
 #include <libb64/cencode.h>
 
@@ -35,6 +36,20 @@
 #endif
 
 #define MAX_PRINTF_LEN 64
+
+// The client send queues, the client list and the shared message buffers are used by the
+// async_tcp task (acks, polls, disconnects) and by application tasks (text/textAll/close).
+// A single recursive mutex serialises all of them; never hold it while running user event handlers.
+static SemaphoreHandle_t wsMutex = xSemaphoreCreateRecursiveMutex();
+
+namespace {
+struct WsLock {
+  WsLock() { xSemaphoreTakeRecursive(wsMutex, portMAX_DELAY); }
+  ~WsLock() { xSemaphoreGiveRecursive(wsMutex); }
+  WsLock(const WsLock &) = delete;
+  WsLock &operator=(const WsLock &) = delete;
+};
+}
 
 size_t webSocketSendFrameWindow(AsyncClient *client){
   if(!client->canSend())
@@ -68,11 +83,7 @@ size_t webSocketSendFrame(AsyncClient *client, bool final, uint8_t opcode, bool 
 
   if(len > space) len = space;
 
-  uint8_t *buf = (uint8_t*)malloc(headLen);
-  if(buf == NULL){
-    //os_printf("could not malloc %u bytes for frame header\n", headLen);
-    return 0;
-  }
+  uint8_t buf[8];
 
   buf[0] = opcode & 0x0F;
   if(final)
@@ -90,10 +101,8 @@ size_t webSocketSendFrame(AsyncClient *client, bool final, uint8_t opcode, bool 
   }
   if(client->add((const char *)buf, headLen) != headLen){
     //os_printf("error adding %lu header bytes\n", headLen);
-    free(buf);
     return 0;
   }
-  free(buf);
 
   if(len){
     if(len && mask){
@@ -140,7 +149,7 @@ AsyncWebSocketMessageBuffer::AsyncWebSocketMessageBuffer(uint8_t * data, size_t 
     return; 
   }
 
-  _data = new uint8_t[_len + 1];
+  _data = async_web::allocateBuffer(_len + 1);
 
   if (_data) {
     memcpy(_data, data, _len);
@@ -155,7 +164,7 @@ AsyncWebSocketMessageBuffer::AsyncWebSocketMessageBuffer(size_t size)
   ,_lock(false)
   ,_count(0)
 {
-  _data = new uint8_t[_len + 1]; 
+  _data = async_web::allocateBuffer(_len + 1);
 
   if (_data) {
     _data[_len] = 0; 
@@ -173,9 +182,8 @@ AsyncWebSocketMessageBuffer::AsyncWebSocketMessageBuffer(const AsyncWebSocketMes
   _lock = copy._lock;
   _count = 0;
 
-  if (_len) {
-    _data = new uint8_t[_len + 1]; 
-    _data[_len] = 0; 
+  if (_len && copy._data) {
+    _data = async_web::allocateBuffer(_len + 1);
   } 
 
   if (_data) {
@@ -205,7 +213,7 @@ AsyncWebSocketMessageBuffer::AsyncWebSocketMessageBuffer(AsyncWebSocketMessageBu
 AsyncWebSocketMessageBuffer::~AsyncWebSocketMessageBuffer()
 {
     if (_data) {
-      delete[] _data; 
+      free(_data); 
     }
 }
 
@@ -214,11 +222,11 @@ bool AsyncWebSocketMessageBuffer::reserve(size_t size)
   _len = size; 
 
   if (_data) {
-    delete[] _data;
+    free(_data);
     _data = nullptr; 
   }
 
-  _data = new uint8_t[_len + 1];
+  _data = async_web::allocateBuffer(_len + 1);
 
   if (_data) {
     _data[_len] = 0;
@@ -286,7 +294,7 @@ AsyncWebSocketBasicMessage::AsyncWebSocketBasicMessage(const char * data, size_t
 {
   _opcode = opcode & 0x07;
   _mask = mask;
-  _data = (uint8_t*)malloc(_len+1);
+  _data = async_web::allocateBuffer(_len+1);
   if(_data == NULL){
     _len = 0;
     _status = WS_MSG_ERROR;
@@ -390,7 +398,7 @@ AsyncWebSocketMultiMessage::AsyncWebSocketMultiMessage(AsyncWebSocketMessageBuff
   _opcode = opcode & 0x07;
   _mask = mask;
 
-  if (buffer) {
+  if (buffer && buffer->get()) {
     _WSbuffer = buffer; 
     (*_WSbuffer)++; 
     _data = buffer->get(); 
@@ -493,12 +501,14 @@ AsyncWebSocketClient::AsyncWebSocketClient(AsyncWebServerRequest *request, Async
 }
 
 AsyncWebSocketClient::~AsyncWebSocketClient(){
+  WsLock lock;
   _messageQueue.free();
   _controlQueue.free();
   _server->_handleEvent(this, WS_EVT_DISCONNECT, NULL, NULL, 0);
 }
 
 void AsyncWebSocketClient::_onAck(size_t len, uint32_t time){
+  WsLock lock;
   _lastMessageTime = millis();
   if(!_controlQueue.isEmpty()){
     auto head = _controlQueue.front();
@@ -521,6 +531,7 @@ void AsyncWebSocketClient::_onAck(size_t len, uint32_t time){
 }
 
 void AsyncWebSocketClient::_onPoll(){
+  WsLock lock;
   if(_client->canSend() && (!_controlQueue.isEmpty() || !_messageQueue.isEmpty())){
     _runQueue();
   } else if(_keepAlivePeriod > 0 && _controlQueue.isEmpty() && _messageQueue.isEmpty() && (millis() - _lastMessageTime) >= _keepAlivePeriod){
@@ -529,6 +540,7 @@ void AsyncWebSocketClient::_onPoll(){
 }
 
 void AsyncWebSocketClient::_runQueue(){
+  WsLock lock;
   while(!_messageQueue.isEmpty() && _messageQueue.front()->finished()){
     _messageQueue.remove(_messageQueue.front());
   }
@@ -541,6 +553,7 @@ void AsyncWebSocketClient::_runQueue(){
 }
 
 bool AsyncWebSocketClient::queueIsFull(){
+  WsLock lock;
   if((_messageQueue.length() >= WS_MAX_QUEUED_MESSAGES) || (_status != WS_CONNECTED) ) return true;
   return false;
 }
@@ -548,16 +561,19 @@ bool AsyncWebSocketClient::queueIsFull(){
 void AsyncWebSocketClient::_queueMessage(AsyncWebSocketMessage *dataMessage){
   if(dataMessage == NULL)
     return;
+  WsLock lock;
   if(_status != WS_CONNECTED){
     delete dataMessage;
     return;
   }
   if(_messageQueue.length() >= WS_MAX_QUEUED_MESSAGES){
-      ets_printf("ERROR: Too many messages queued\n");
+      ets_printf("[WEBSOCKET] client #%u: send queue full (%u), closing\n",
+                 (unsigned)_clientId, (unsigned)WS_MAX_QUEUED_MESSAGES);
       delete dataMessage;
-  } else {
-      _messageQueue.add(dataMessage);
+      close(1013, "Send queue full");
+      return;
   }
+  _messageQueue.add(dataMessage);
   if(_client->canSend())
     _runQueue();
 }
@@ -565,14 +581,17 @@ void AsyncWebSocketClient::_queueMessage(AsyncWebSocketMessage *dataMessage){
 void AsyncWebSocketClient::_queueControl(AsyncWebSocketControl *controlMessage){
   if(controlMessage == NULL)
     return;
+  WsLock lock;
   _controlQueue.add(controlMessage);
   if(_client->canSend())
     _runQueue();
 }
 
 void AsyncWebSocketClient::close(uint16_t code, const char * message){
+  WsLock lock;
   if(_status != WS_CONNECTED)
     return;
+  _status = WS_DISCONNECTING;
   if(code){
     uint8_t packetLen = 2;
     if(message != NULL){
@@ -596,6 +615,7 @@ void AsyncWebSocketClient::close(uint16_t code, const char * message){
 }
 
 void AsyncWebSocketClient::ping(uint8_t *data, size_t len){
+  WsLock lock;
   if(_status == WS_CONNECTED)
     _queueControl(new AsyncWebSocketControl(WS_PING, data, len));
 }
@@ -604,10 +624,12 @@ void AsyncWebSocketClient::_onError(int8_t){}
 
 void AsyncWebSocketClient::_onTimeout(uint32_t time){
   (void)time;
+  WsLock lock;
   _client->close(true);
 }
 
 void AsyncWebSocketClient::_onDisconnect(){
+  WsLock lock;
   _client = NULL;
   _server->_handleDisconnect(this);
 }
@@ -665,16 +687,17 @@ void AsyncWebSocketClient::_onData(void *pbuf, size_t plen){
     } else if((datalen + _pinfo.index) == _pinfo.len){
       _pstate = 0;
       if(_pinfo.opcode == WS_DISCONNECT){
-        if(datalen){
+        if(datalen >= 2){
           uint16_t reasonCode = (uint16_t)(data[0] << 8) + data[1];
           char * reasonString = (char*)(data+2);
           if(reasonCode > 1001){
-            _server->_handleEvent(this, WS_EVT_ERROR, (void *)&reasonCode, (uint8_t*)reasonString, strlen(reasonString));
+            _server->_handleEvent(this, WS_EVT_ERROR, (void *)&reasonCode, (uint8_t*)reasonString, datalen - 2);
           }
         }
         if(_status == WS_DISCONNECTING){
           _status = WS_DISCONNECTED;
           _client->close(true);
+          return;
         } else {
           _status = WS_DISCONNECTING;
           _client->ackLater();
@@ -833,6 +856,7 @@ void AsyncWebSocketClient::binary(AsyncWebSocketMessageBuffer * buffer)
 }
 
 IPAddress AsyncWebSocketClient::remoteIP() {
+    WsLock lock;
     if(!_client) {
       return IPAddress((uint32_t)0);
     }
@@ -840,6 +864,7 @@ IPAddress AsyncWebSocketClient::remoteIP() {
 }
 
 uint16_t AsyncWebSocketClient::remotePort() {
+    WsLock lock;
     if(!_client) {
         return 0;
     }
@@ -871,17 +896,19 @@ void AsyncWebSocket::_handleEvent(AsyncWebSocketClient * client, AwsEventType ty
 }
 
 void AsyncWebSocket::_addClient(AsyncWebSocketClient * client){
+  WsLock lock;
   _clients.add(client);
 }
 
 void AsyncWebSocket::_handleDisconnect(AsyncWebSocketClient * client){
-  
+  WsLock lock;
   _clients.remove_first([=](AsyncWebSocketClient * c){
     return c->id() == client->id();
   });
 }
 
 bool AsyncWebSocket::availableForWriteAll(){
+  WsLock lock;
   for(const auto& c: _clients){
     if(c->queueIsFull()) return false;
   }
@@ -889,6 +916,7 @@ bool AsyncWebSocket::availableForWriteAll(){
 }
 
 bool AsyncWebSocket::availableForWrite(uint32_t id){
+  WsLock lock;
   for(const auto& c: _clients){
     if(c->queueIsFull() && (c->id() == id )) return false;
   }
@@ -896,12 +924,14 @@ bool AsyncWebSocket::availableForWrite(uint32_t id){
 }
 
 size_t AsyncWebSocket::count() const {
+  WsLock lock;
   return _clients.count_if([](AsyncWebSocketClient * c){
     return c->status() == WS_CONNECTED;
   });
 }
 
 AsyncWebSocketClient * AsyncWebSocket::client(uint32_t id){
+  WsLock lock;
   for(const auto &c: _clients){
     if(c->id() == id && c->status() == WS_CONNECTED){
       return c;
@@ -912,12 +942,14 @@ AsyncWebSocketClient * AsyncWebSocket::client(uint32_t id){
 
 
 void AsyncWebSocket::close(uint32_t id, uint16_t code, const char * message){
+  WsLock lock;
   AsyncWebSocketClient * c = client(id);
   if(c)
     c->close(code, message);
 }
 
 void AsyncWebSocket::closeAll(uint16_t code, const char * message){
+  WsLock lock;
   for(const auto& c: _clients){
     if(c->status() == WS_CONNECTED)
       c->close(code, message);
@@ -926,18 +958,21 @@ void AsyncWebSocket::closeAll(uint16_t code, const char * message){
 
 void AsyncWebSocket::cleanupClients(uint16_t maxClients)
 {
+  WsLock lock;
   if (count() > maxClients){
     _clients.front()->close();
   }
 }
 
 void AsyncWebSocket::ping(uint32_t id, uint8_t *data, size_t len){
+  WsLock lock;
   AsyncWebSocketClient * c = client(id);
   if(c)
     c->ping(data, len);
 }
 
 void AsyncWebSocket::pingAll(uint8_t *data, size_t len){
+  WsLock lock;
   for(const auto& c: _clients){
     if(c->status() == WS_CONNECTED)
       c->ping(data, len);
@@ -945,6 +980,7 @@ void AsyncWebSocket::pingAll(uint8_t *data, size_t len){
 }
 
 void AsyncWebSocket::text(uint32_t id, const char * message, size_t len){
+  WsLock lock;
   AsyncWebSocketClient * c = client(id);
   if(c)
     c->text(message, len);
@@ -952,6 +988,7 @@ void AsyncWebSocket::text(uint32_t id, const char * message, size_t len){
 
 void AsyncWebSocket::textAll(AsyncWebSocketMessageBuffer * buffer){
   if (!buffer) return;
+  WsLock lock;
   buffer->lock(); 
   for(const auto& c: _clients){
     if(c->status() == WS_CONNECTED){
@@ -964,17 +1001,21 @@ void AsyncWebSocket::textAll(AsyncWebSocketMessageBuffer * buffer){
 
 
 void AsyncWebSocket::textAll(const char * message, size_t len){
+  // Held across makeBuffer() so _cleanBuffers() in the async_tcp task cannot free the new buffer before it is queued.
+  WsLock lock;
   AsyncWebSocketMessageBuffer * WSBuffer = makeBuffer((uint8_t *)message, len); 
     textAll(WSBuffer); 
 }
 
 void AsyncWebSocket::binary(uint32_t id, const char * message, size_t len){
+  WsLock lock;
   AsyncWebSocketClient * c = client(id);
   if(c)
     c->binary(message, len);
 }
 
 void AsyncWebSocket::binaryAll(const char * message, size_t len){
+  WsLock lock;
   AsyncWebSocketMessageBuffer * buffer = makeBuffer((uint8_t *)message, len); 
   binaryAll(buffer); 
 }
@@ -982,6 +1023,7 @@ void AsyncWebSocket::binaryAll(const char * message, size_t len){
 void AsyncWebSocket::binaryAll(AsyncWebSocketMessageBuffer * buffer)
 {
   if (!buffer) return;
+  WsLock lock;
   buffer->lock(); 
     for(const auto& c: _clients){
     if(c->status() == WS_CONNECTED)
@@ -992,12 +1034,14 @@ void AsyncWebSocket::binaryAll(AsyncWebSocketMessageBuffer * buffer)
 }
 
 void AsyncWebSocket::message(uint32_t id, AsyncWebSocketMessage *message){
+  WsLock lock;
   AsyncWebSocketClient * c = client(id);
   if(c)
     c->message(message);
 }
 
 void AsyncWebSocket::messageAll(AsyncWebSocketMultiMessage *message){
+  WsLock lock;
   for(const auto& c: _clients){
     if(c->status() == WS_CONNECTED)
       c->message(message);
@@ -1019,6 +1063,7 @@ size_t AsyncWebSocket::printf(uint32_t id, const char *format, ...){
 
 size_t AsyncWebSocket::printfAll(const char *format, ...) {
   va_list arg;
+  WsLock lock;
   char* temp = new char[MAX_PRINTF_LEN];
   if(!temp){
     return 0;
@@ -1057,6 +1102,7 @@ size_t AsyncWebSocket::printf_P(uint32_t id, PGM_P formatP, ...){
 
 size_t AsyncWebSocket::printfAll_P(PGM_P formatP, ...) {
   va_list arg;
+  WsLock lock;
   char* temp = new char[MAX_PRINTF_LEN];
   if(!temp){
     return 0;
@@ -1109,6 +1155,7 @@ void AsyncWebSocket::textAll(const String &message){
   textAll(message.c_str(), message.length());
 }
 void AsyncWebSocket::textAll(const __FlashStringHelper *message){
+  WsLock lock;
   for(const auto& c: _clients){
     if(c->status() == WS_CONNECTED)
       c->text(message);
@@ -1144,6 +1191,7 @@ void AsyncWebSocket::binaryAll(const String &message){
   binaryAll(message.c_str(), message.length());
 }
 void AsyncWebSocket::binaryAll(const __FlashStringHelper *message, size_t len){
+  WsLock lock;
   for(const auto& c: _clients){
     if(c->status() == WS_CONNECTED)
       c-> binary(message, len);
@@ -1203,8 +1251,12 @@ void AsyncWebSocket::handleRequest(AsyncWebServerRequest *request){
 AsyncWebSocketMessageBuffer * AsyncWebSocket::makeBuffer(size_t size)
 {
   AsyncWebSocketMessageBuffer * buffer = new AsyncWebSocketMessageBuffer(size); 
+  if (buffer && !buffer->get()) {
+    delete buffer;
+    return nullptr;
+  }
   if (buffer) {
-    AsyncWebLockGuard l(_lock);
+    WsLock l;
     _buffers.add(buffer);
   }
   return buffer; 
@@ -1213,9 +1265,13 @@ AsyncWebSocketMessageBuffer * AsyncWebSocket::makeBuffer(size_t size)
 AsyncWebSocketMessageBuffer * AsyncWebSocket::makeBuffer(uint8_t * data, size_t size)
 {
   AsyncWebSocketMessageBuffer * buffer = new AsyncWebSocketMessageBuffer(data, size); 
+  if (buffer && !buffer->get()) {
+    delete buffer;
+    return nullptr;
+  }
   
   if (buffer) {
-    AsyncWebLockGuard l(_lock);
+    WsLock l;
     _buffers.add(buffer);
   }
 
@@ -1224,7 +1280,7 @@ AsyncWebSocketMessageBuffer * AsyncWebSocket::makeBuffer(uint8_t * data, size_t 
 
 void AsyncWebSocket::_cleanBuffers()
 {
-  AsyncWebLockGuard l(_lock);
+  WsLock l;
   while (_buffers.remove_first([](AsyncWebSocketMessageBuffer* b) {
     return b && b->canDelete();
   }));
