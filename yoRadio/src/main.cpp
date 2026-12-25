@@ -122,6 +122,13 @@ void setup() {
 }
 
 void loop() {
+#ifdef HEAPDBG
+  static uint32_t heapTs = 0;
+  if (millis() - heapTs >= 2000) {
+    heapTs = millis();
+    Serial.printf("heap free=%u maxblock=%u\n", ESP.getFreeHeap(), ESP.getMaxAllocHeap());
+  }
+#endif
   timekeeper.loop1();
   telnet.loop();
   if (network.status == CONNECTED || network.status==SDREADY) {
