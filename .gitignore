@@ -4,3 +4,4 @@ yoRadio/myoptions.h
 yoRadio/src/displays/displayCustom.cpp
 yoRadio/src/displays/displayCustom.h
 yoRadio/src/displays/conf/displayCustomconf.h
+yoRadio/src/displays/conf/*_custom.h.

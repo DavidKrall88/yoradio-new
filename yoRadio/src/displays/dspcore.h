@@ -102,6 +102,11 @@
   #define DSP_OLED
   #include "displayST7920.h"
 
+#elif DSP_MODEL==DSP_DWIN_T5UIC1
+  #define TIME_SIZE           1
+  #define DSP_LCD
+  #include "displayDWIN_T5UIC1.h"
+
 #endif
 
 //extern DspCore dsp;
