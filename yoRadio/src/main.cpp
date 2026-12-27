@@ -126,7 +126,7 @@ void loop() {
   static uint32_t heapTs = 0;
   if (millis() - heapTs >= 2000) {
     heapTs = millis();
-    Serial.printf("heap free=%u maxblock=%u\n", ESP.getFreeHeap(), ESP.getMaxAllocHeap());
+    Serial.printf("[HEAP DEBUG]Free=%u - Maxblock=%u\n", ESP.getFreeHeap(), ESP.getMaxAllocHeap());
   }
 #endif
   timekeeper.loop1();
