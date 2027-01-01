@@ -9,6 +9,7 @@
 #include "netserver.h"
 #include "timekeeper.h"
 #include "../pluginsManager/pluginsManager.h"
+#include "diagnostics.h"
 #include "../displays/dspcore.h"
 #include "../displays/widgets/widgets.h"
 #include "../displays/widgets/pages.h"
@@ -31,13 +32,13 @@ Display display;
 #define DSP_QUEUE_TICKS 0
 
 #ifndef DSQ_SEND_DELAY
-  //#define DSQ_SEND_DELAY portMAX_DELAY
-  #define DSQ_SEND_DELAY  pdMS_TO_TICKS(200)
+  #define DSQ_SEND_DELAY  0
 #endif
 
 QueueHandle_t displayQueue;
 
 static void loopDspTask(void * pvParameters){
+  diagRegisterTask("DspTask");
   while(true){
   #ifndef DUMMYDISPLAY
     if(displayQueue==NULL) break;
@@ -68,7 +69,7 @@ DspCore dsp;
 
 Page *pages[] = { new Page(), new Page(), new Page(), new Page() };
 
-#if !((DSP_MODEL==DSP_ST7735 && DTYPE==INITR_BLACKTAB) || DSP_MODEL==DSP_ST7789 || DSP_MODEL==DSP_ST7796 || DSP_MODEL==DSP_ILI9488 \
+#if !((DSP_MODEL==DSP_ST7735 && DTYPE==INITR_BLACKTAB) || DSP_MODEL==DSP_ST7789 || DSP_MODEL==DSP_ST7796 || DSP_MODEL==DSP_NV3041A || DSP_MODEL==DSP_ILI9488 \
  || DSP_MODEL==DSP_ILI9486 || DSP_MODEL==DSP_ILI9341 || DSP_MODEL==DSP_ILI9225 || DSP_MODEL==DSP_ST7789_170)
   #undef  BITRATE_FULL
   #define BITRATE_FULL     false
@@ -98,13 +99,10 @@ void Display::init() {
 #endif
   _bootStep = 0;
   dsp.initDisplay();
+  _dspAwake = true;
   displayQueue=NULL;
-  displayQueue = xQueueCreate( 5, sizeof( requestParams_t ) );
-  while(displayQueue==NULL){;}
-  _createDspTask();
-  while(!_bootStep==0) { delay(10); }
-  //_pager.begin();
-  //_bootScreen();
+  displayQueue = xQueueCreate( 20, sizeof( requestParams_t ) );
+  while(displayQueue==NULL){ delay(1); }
   _pager = new Pager();
   _footer = new Page();
   _plwidget = new PlayListWidget();
@@ -113,6 +111,7 @@ void Display::init() {
   _meta = new ScrollWidget();
   _title1 = new ScrollWidget();
   _plcurrent = new ScrollWidget();
+  _createDspTask();
   Serial.println("done");
 }
 
@@ -179,7 +178,8 @@ void Display::_buildPager(){
     _volbar = new SliderWidget(volbarConf, config.theme.volbarin, config.theme.background, 254, config.theme.volbarout);
   #endif
   #ifndef HIDE_HEAPBAR
-    _heapbar = new SliderWidget(heapbarConf, config.theme.buffer, config.theme.background, psramInit()?300000:1600 * config.store.abuff);
+    _heapbar = new SliderWidget(heapbarConf, config.theme.buffer, config.theme.background,
+      psramInit()?(300000 > 16384 ? 300000 - 16384 : 0):(config.store.abuff > 1 ? 1600 * (uint32_t)config.store.abuff - 1600 : 0));
   #endif
   #ifndef HIDE_VOL
     _voltxt = new TextWidget(voltxtConf, 10, false, config.theme.vol, config.theme.background);
@@ -307,14 +307,19 @@ void Display::_showDialog(const char *title){
 }
 
 void Display::_swichMode(displayMode_e newmode) {
-  if (newmode == _mode || (network.status != CONNECTED && network.status != SDREADY)) return;
+  if (newmode == _mode) return;
+  if (network.status != CONNECTED && network.status != SDREADY &&
+      !(network.status == FAILED && newmode == LOST)) return;
   _mode = newmode;
   dsp.setScrollId(NULL);
   if (newmode == PLAYER) {
+    _clock->stopScreensaver();
+    // Restore the clock position without an intermediate redraw; the pager
+    // draws the player page once immediately below.
     if(player.isRunning())
-      if(clockMove.width<0) _clock->moveBack(); else _clock->moveTo(clockMove);
+      if(clockMove.width<0) _clock->moveBack(false); else _clock->moveTo(clockMove, false);
     else
-      _clock->moveBack();
+      _clock->moveBack(false);
     #ifdef DSP_LCD
       dsp.clearDsp();
     #endif
@@ -326,12 +331,15 @@ void Display::_swichMode(displayMode_e newmode) {
     _meta->setText(config.station.name);
     _nums->setText("");
     config.isScreensaver = false;
-    _pager->setPage( pages[PG_PLAYER]);
+    if(_vuwidget) _vuwidget->invalidate();
     config.setDspOn(config.store.dspon, false);
+    _pager->setPage( pages[PG_PLAYER]);
     pm.on_display_player();
   }
   if (newmode == SCREENSAVER || newmode == SCREENBLANK) {
     config.isScreensaver = true;
+    if (newmode == SCREENSAVER) _clock->startScreensaver();
+    else _clock->stopScreensaver();
     _pager->setPage( pages[PG_SCREENSAVER]);
     if (newmode == SCREENBLANK) {
       //dsp.clearClock();
@@ -339,6 +347,7 @@ void Display::_swichMode(displayMode_e newmode) {
       config.setDspOn(false, false);
     }
   }else{
+    _clock->stopScreensaver();
     config.screensaverTicks=SCREENSAVERSTARTUPDELAY;
     config.screensaverPlayingTicks=SCREENSAVERSTARTUPDELAY;
     config.isScreensaver = false;
@@ -390,25 +399,36 @@ void Display::putRequest(displayRequestType_e type, int payload){
 }
 
 void Display::_layoutChange(bool played){
+  // While the screensaver is active, PSTOP/PSTART from prepareForPlaying()
+  // arrive before NEWMODE(PLAYER). Update widget state/positions without
+  // drawing: the player page will be rendered once on mode switch.
+  bool redraw = !(config.isScreensaver || _mode == SCREENSAVER || _mode == SCREENBLANK);
+  if(!redraw) {
+    // Leaving the screensaver via prepareForPlaying(): stop the clock
+    // animation and clear its area right now so it does not keep moving or
+    // fall back to direct flickering redraws while the transition is pending.
+    _clock->clear();
+    _clock->stopScreensaver();
+  }
   if(config.store.vumeter && _vuwidget){
     if(played){
       if(_vuwidget) _vuwidget->unlock();
       //_clock->moveTo(clockMove);
-      if(clockMove.width<0) _clock->moveBack(); else _clock->moveTo(clockMove);
-      if(_weather) _weather->moveTo(weatherMoveVU);
+      if(clockMove.width<0) _clock->moveBack(redraw); else _clock->moveTo(clockMove, redraw);
+      if(_weather) _weather->moveTo(weatherMoveVU, redraw);
     }else{
       if(_vuwidget) if(!_vuwidget->locked()) _vuwidget->lock();
-      _clock->moveBack();
-      if(_weather) _weather->moveBack();
+      _clock->moveBack(redraw);
+      if(_weather) _weather->moveBack(redraw);
     }
   }else{
     if(played){
-      if(clockMove.width<0) _clock->moveBack(); else _clock->moveTo(clockMove);
-      if(_weather) _weather->moveTo(weatherMove);
+      if(clockMove.width<0) _clock->moveBack(redraw); else _clock->moveTo(clockMove, redraw);
+      if(_weather) _weather->moveTo(weatherMove, redraw);
       //_clock->moveBack();
     }else{
-      if(_weather) _weather->moveBack();
-      _clock->moveBack();
+      if(_weather) _weather->moveBack(redraw);
+      _clock->moveBack(redraw);
     }
   }
 }
@@ -419,7 +439,7 @@ void Display::loop() {
     _bootScreen();
     return;
   }
-  if(displayQueue==NULL || _locked) return;
+  if(displayQueue==NULL) return;
   _pager->loop();
   requestParams_t request;
   if(xQueueReceive(displayQueue, &request, DSP_QUEUE_TICKS)){
@@ -480,6 +500,15 @@ void Display::loop() {
         }
         case SDFILEINDEX: {
           if(_mode == SDCHANGE) _nums->setText(request.payload, "%d");
+          break;
+        }
+        case UPDATEPROGRESS: {
+          if(_mode == UPDATING && _nums) {
+            int p = request.payload;
+            if(p < 0) p = 0;
+            if(p > 100) p = 100;
+            _nums->setText(p, "%d%%");
+          }
           break;
         }
         case DSPRSSI: if(_rssi){ _setRSSI(request.payload); } if (_heapbar && config.store.audioinfo) _heapbar->setValue(player.isRunning()?player.inBufferFilled():0); break;
@@ -565,6 +594,7 @@ void Display::_time(bool redraw) {
     config.setBrightness();
   }
 #endif
+#ifndef PSFBUFFER
   if(config.isScreensaver && network.timeinfo.tm_sec % 60 == 0){
     #if TIME_SIZE<19
       uint16_t ft=static_cast<uint16_t>(random(TFT_FRAMEWDT, (dsp.height()-TIME_SIZE*CHARHEIGHT-TFT_FRAMEWDT)));
@@ -576,6 +606,7 @@ void Display::_time(bool redraw) {
     //_clock->moveTo({clockConf.left, ft, 0});
     _clock->moveTo({lt, ft, 0});
   }
+#endif
   _clock->draw(redraw);
 }
 
@@ -602,7 +633,9 @@ void  Display::setContrast(){
 
 bool Display::deepsleep(){
 #if defined(LCD_I2C) || defined(DSP_OLED) || BRIGHTNESS_PIN!=255
+  if(!_dspAwake) return true;
   dsp.sleep();
+  _dspAwake = false;
   return true;
 #endif
   return false;
@@ -610,7 +643,9 @@ bool Display::deepsleep(){
 
 void Display::wakeup(){
 #if defined(LCD_I2C) || defined(DSP_OLED) || BRIGHTNESS_PIN!=255
+  if(_dspAwake) return;
   dsp.wake();
+  _dspAwake = true;
 #endif
 }
 //============================================================================================================================
