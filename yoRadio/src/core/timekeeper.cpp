@@ -156,8 +156,6 @@ bool TimeKeeper::loop1(){ // core1 (player)
         &_syncTaskHandle,
         SYNC_TASK_CORE
       );
-#if DSP_MODEL==DSP_DUMMY
-#defin
     }
     if (_syncTaskHandle != NULL) {
       xTaskNotifyGive(_syncTaskHandle);
@@ -364,7 +362,8 @@ bool _getWeather() {
   if(windIdx < 0) windIdx = 0;
   if(windIdx > 16) windIdx = 16;
 
-  Serial.printf("##WEATHER###: description: %s, temp:%.1f C, pressure:%dmmHg, humidity:%d%%, wind: %d\n", desc, tempf, press, hum, (int)(wind_deg/22.5));
+  Serial.printf("##WEATHER###: description: %s, temp:%.1f C, pressure:%dhPa, humidity:%d%%, wind: %d\n", desc, tempf, press, hum, (int)(wind_deg/22.5));
+  
   #ifdef WIND_SPEED_IN_KMH
     wind_speed *= 3.6f;
   #endif

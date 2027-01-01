@@ -20,8 +20,6 @@ STORE YOUR SETTINGS IN THE *** myoptions.h *** FILE.
   #include "../../mqttoptions.h"
 #endif
 #include "irmode.h"
-/*******************************************************
-
 
 #define DSP_DUMMY       0     // without display
 #define DSP_ST7735      1     // 160x128  1.8'  or 128x128  1.44'  or 160x80   0.96'  https://aliexpress.com/item/1005002822797745.html
