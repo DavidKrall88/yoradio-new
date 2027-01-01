@@ -3,7 +3,7 @@ var modesd = false;
 var bigplaylist = false;
 const query = window.location.search;
 const params = new URLSearchParams(query);
-const yoTitle = 'ёRadio';
+const yoTitle = 'Radio';
 let audiopreview=null;
 if(params.size>0){
   if(params.has('host')) hostname=params.get('host');
@@ -490,7 +490,7 @@ function continueLoading(mode){
     const pathname = window.location.pathname;
     if(['/','/index.html'].includes(pathname)){
       document.title = `${yoTitle} - Player`;
-      fetch(`player.html?${yoVersion}`).then(response => response.text()).then(player => { 
+      fetch(`player.html?${fwVersion}`).then(response => response.text()).then(player => { 
         getId('content').classList.add('idx');
         getId('content').innerHTML = player; 
         fetch('logo.svg').then(response => response.text()).then(svg => { 
@@ -498,7 +498,7 @@ function continueLoading(mode){
           hideSpinner();
           audiopreview=getId('audiopreview');
         });
-        getId("version").innerText=` | v${yoVersion}`;
+        getId("version").innerText=` | v${fwVersion}`;
         document.querySelectorAll('input[type="range"]').forEach(sl => { fillSlider(sl); });
         websocket.send('getindex=1');
         //generatePlaylist(`http://${hostname}/data/playlist.csv`+"?"+new Date().getTime());
@@ -506,13 +506,13 @@ function continueLoading(mode){
     }
     if(pathname=='/settings.html'){
       document.title = `${yoTitle} - Settings`;
-      fetch(`options.html?${yoVersion}`).then(response => response.text()).then(options => {
+      fetch(`options.html?${fwVersion}`).then(response => response.text()).then(options => {
         getId('content').innerHTML = options; 
         fetch('logo.svg').then(response => response.text()).then(svg => { 
           getId('logo').innerHTML = svg;
           hideSpinner();
         });
-        getId("version").innerText=` | v${yoVersion}`;
+        getId("version").innerText=` | v${fwVersion}`;
         document.querySelectorAll('input[type="range"]').forEach(sl => { fillSlider(sl); });
         websocket.send('getsystem=1');
         websocket.send('getscreen=1');
@@ -526,39 +526,39 @@ function continueLoading(mode){
     }
     if(pathname=='/update.html'){
       document.title = `${yoTitle} - Update`;
-      fetch(`updform.html?${yoVersion}`).then(response => response.text()).then(updform => {
+      fetch(`updform.html?${fwVersion}`).then(response => response.text()).then(updform => {
         getId('content').classList.add('upd');
         getId('content').innerHTML = updform; 
         fetch('logo.svg').then(response => response.text()).then(svg => { 
           getId('logo').innerHTML = svg;
           hideSpinner();
         });
-        getId("version").innerText=` | v${yoVersion}`;
+        getId("version").innerText=` | v${fwVersion}`;
       });
     }
     if(pathname=='/ir.html'){
       document.title = `${yoTitle} - IR Recorder`;
-      fetch(`irrecord.html?${yoVersion}`).then(response => response.text()).then(ircontent => {
+      fetch(`irrecord.html?${fwVersion}`).then(response => response.text()).then(ircontent => {
         getId('content').innerHTML = ircontent;
-        loadCSS(`ir.css?${yoVersion}`);
-        loadJS(`ir.js?${yoVersion}`, () => {
+        loadCSS(`ir.css?${fwVersion}`);
+        loadJS(`ir.js?${fwVersion}`, () => {
           fetch('logo.svg').then(response => response.text()).then(svg => { 
             getId('logo').innerHTML = svg;
             initControls();
             hideSpinner();
           });
         });
-        getId("version").innerText=` | v${yoVersion}`;
+        getId("version").innerText=` | v${fwVersion}`;
       });
     }
   }else{ // AP mode
-    fetch(`options.html?${yoVersion}`).then(response => response.text()).then(options => {
+    fetch(`options.html?${fwVersion}`).then(response => response.text()).then(options => {
       getId('content').innerHTML = options; 
       fetch('logo.svg').then(response => response.text()).then(svg => { 
         getId('logo').innerHTML = svg;
         hideSpinner();
       });
-      getId("version").innerText=` | v${yoVersion}`;
+      getId("version").innerText=` | v${fwVersion}`;
       getWiFi(`http://${hostname}/data/wifi.csv`+"?"+new Date().getTime());
       websocket.send('getactive=1');
     });
