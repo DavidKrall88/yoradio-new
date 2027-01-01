@@ -1,3 +1,6 @@
+#include "../core/options.h"
+#if DSP_MODEL==DSP_NV3041A
+
 #include "Adafruit_NV3041A.h"
 
 #include <esp_heap_caps.h>
@@ -495,3 +498,4 @@ void Adafruit_NV3041A::drawRGBBitmap(int16_t x, int16_t y, uint16_t *pcolors,
   }
   endWrite();
 }
+#endif

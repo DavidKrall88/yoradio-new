@@ -1,5 +1,8 @@
 #include "Arduino.h"
 #include "../../core/options.h"
+
+#if DSP_MODEL!=DSP_DWIN_T5UIC1
+
 #include <pgmspace.h>
 #include "yofont.h"
 
@@ -215,3 +218,4 @@ char* yofontConvertUtf8(const char* str, bool uppercase, char* out, size_t outSi
   out[pos] = 0;
   return out;
 }
+#endif
