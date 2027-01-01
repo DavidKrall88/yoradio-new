@@ -46,7 +46,7 @@ class DwinTextDisplay : public Print {
     int16_t  _plSbY, _plSbH;                          /* a gorgetosav csuszkajanak jelenlegi helye/merete (px) */
     volatile uint32_t _stPk, _stBytes, _stVu;
     uint32_t _stT0, _stSteps, _stSum, _stMax;
-    uint8_t  _clkDrawn[4], _clkMask[4];               /* a nagy ora: mely szegmensek vannak kirajzolva / vilagitanak */
+    uint8_t  _clkMask[4];                             /* a nagy ora szamjegyei: 0 = meg nincs kirajzolva, 1 = ures, 2..11 = a szamjegy + 2 */
     int8_t   _clkColon, _clkSec, _clkDow;
     bool     _clkFrame, _logoOn;
     int8_t   _vnVal;
@@ -94,6 +94,8 @@ class DwinTextDisplay : public Print {
     void     _dwLine(int x0, int y0, int x1, int y1, uint16_t color);
     void     _dwBox(int x0, int y0, int x1, int y1, uint16_t color);   /* kitoltott teglalap, pixelben */
     void     _dwTextPx(uint8_t font, uint16_t fg, uint16_t bg, int x, int y, const char *s);   /* szoveg pixel-poziciora */
+    void     _dwGlyph(uint8_t font, bool opaque, uint16_t fg, uint16_t bg, int x, int y, uint8_t code);   /* egy glyph (a HZK 8-9. slotjabol), opaque 0: atlatszo hatter */
+    void     _clkGlyph(int x, int y, int digit, uint16_t lit, uint16_t off, uint16_t bg);   /* egy ora-szamjegy (digit -1: ures) */
     void     _dwFillCells(int16_t col, int16_t row, int16_t w, int16_t h, uint16_t color);
     void     _dwPutCells(int16_t row, int16_t col, const char *p, size_t n, uint16_t fg, uint16_t bg, int px = 0);
     /* pixelenkenti gorgetes: a yoRadio karakterenkent lep, a lepesek kozott a driver tolja el a sort */
@@ -110,7 +112,6 @@ class DwinTextDisplay : public Print {
     void     _dwBlack();
     void     _barVolNum();
     void     _clkReset();
-    void     _clkSeg(int x0, int y0, int seg, uint16_t color);
     void     _barVu();
     void     _barVol();
     void     _barBuf();

@@ -146,7 +146,7 @@ void DwinTextDisplay::_dwSetDir() {
 }
 
 void DwinTextDisplay::dwinBegin() {
-  Serial.println("[DWIN] driver: lista=teljes kepernyo, fordtva: " __DATE__ " " __TIME__);   /* melyik valtozat fut */
+  Serial.println("[DWIN] driver version: 0.1, Compile date: " __DATE__ " " __TIME__);   /* melyik valtozat fut */
   if (!_dwMux) _dwMux = xSemaphoreCreateMutex();
   if (!_dwDrawMux) _dwDrawMux = xSemaphoreCreateMutex();
   DWIN_SERIAL.begin(DWIN_BAUD, SERIAL_8N1, DWIN_RX, DWIN_TX);
@@ -736,6 +736,15 @@ void DwinTextDisplay::_dwTextPx(uint8_t font, uint16_t fg, uint16_t bg, int x, i
   _dwDirty = true;
 }
 
+/* egy glyph a HZK-bol (szoveg-parancs egyetlen karakterrel): opaque = hatterszin is (bit6), kulonben atlatszo hatter -> rarakhato mas glyphre */
+void DwinTextDisplay::_dwGlyph(uint8_t font, bool opaque, uint16_t fg, uint16_t bg, int x, int y, uint8_t code) {
+  if (_dwAsleep) return;
+  _dwStart(0x11); _dwByte((opaque ? 0x40 : 0x00) | font); _dwWord(_dwC(fg)); _dwWord(_dwC(bg)); _dwWord(x); _dwWord(y); _dwByte(code);
+  _dwSend(DWIN_GLYPH_MS);
+  _dwDirty = true;
+}
+
+
 #if !DWIN_NOVU
 #if DWIN_BOOM && !DWIN_VU_VERT
   #define DWIN_VU_N     DWIN_VU_NSEG
@@ -895,34 +904,34 @@ void DwinTextDisplay::_barNet() {
 #else
 #define CLK_PAN  0
 #endif
-#define CLK_H    CLK_MIN(CLK_MIN(DWIN_CLK_H, CLK_AH - 12 - 10), (DWIN_W - DWIN_LEFT - 8 - CLK_PAN) * 100 / 245)
-#define CLK_W    (CLK_H * 12 / 25)
-#define CLK_T    ((CLK_H / 9) < 3 ? 3 : (CLK_H / 9))
-#define CLK_G    (CLK_H / 12)
-#define CLK_CW   (CLK_T + CLK_H / 12)
-#define CLK_TOT  (4 * CLK_W + CLK_CW + 4 * CLK_G)
+/* glyph-ora: a szamjegy egy 32x64-es (9. slot), ha nem fer, 28x56-os (8. slot) cella; 4 szamjegy + a kettospont cellaja, kozotuk nincs rés */
+#define CLK_SLOT ((CLK_AH - 12 - 10 >= 64) ? 9 : 8)
+#define CLK_W    (CLK_SLOT == 9 ? 32 : 28)
+#define CLK_H    (CLK_SLOT == 9 ? 64 : 56)
+#define CLK_TOT  (5 * CLK_W)
+#define CLK_CODE (DWIN_CLK_STYLE == 0 ? 0x30 : DWIN_CLK_STYLE == 1 ? 0x41 : 0x61)   /* a stilus 0 szamjegyenek kodja; +0..9 szamjegy, +10 kettospont */
 #define CLK_X0   (DWIN_LEFT + (DWIN_W - DWIN_LEFT - CLK_TOT - CLK_PAN) / 2)
 #define CLK_BY   (CLK_Y0 + (CLK_AH - (CLK_H + 10 + 12)) / 2)          /* a szamjegyek teteje */
-static int clkDigitX(int d) {                                          /* d: 0,1 = ora, 2,3 = perc */
-  int x = CLK_X0;
-  if (d >= 1) x += CLK_W + CLK_G;
-  if (d >= 2) x += CLK_W + CLK_G + CLK_CW + CLK_G;
-  if (d >= 3) x += CLK_W + CLK_G;
-  return x;
-}
+static int clkDigitX(int d) { return CLK_X0 + (d < 2 ? d : d + 1) * CLK_W; }   /* d: 0,1 = ora, 2,3 = perc; a kettospont cellaja a 2. helyen van */
 static const uint8_t CLK_SEG[10] = { 0x3F, 0x06, 0x5B, 0x4F, 0x66, 0x6D, 0x7D, 0x07, 0x7F, 0x6F };   /* a b c d e f g = bit0..6 */
 
 void DwinTextDisplay::_clkReset() {
-  for (uint8_t i = 0; i < 4; i++) { _clkDrawn[i] = 0; _clkMask[i] = 0; }
+  for (uint8_t i = 0; i < 4; i++) _clkMask[i] = 0;
   _clkColon = -1;
   _clkSec = -1; _clkDow = -1; _clkFrame = false;
   _clkDate[0] = 0;
   _vnVal = -1;
 }
 
-/* egy szegmens: hatszog / trapez forma. A vonalankenti rajzolas helyett egymasba agyazott teglalapokkal (a szelesebbtol a keskenyebb fele),
-   amit a legkisebb (legszelesebb) teglalap kesz alakra fed: ugyanaz a kep, de feleannyi csomag -> gyorsabb kirajzolas */
-void DwinTextDisplay::_clkSeg(int x0, int y0, int seg, uint16_t color) { _segDraw(x0, y0, CLK_W, CLK_H, CLK_T, seg, color); }
+/* egy ora-szamjegy: elobb a halvany "8" (a nem vilagito szegmensek), rajta atlatszo hatterrel a vilagito szamjegy; digit -1: csak a "8" (ures) */
+void DwinTextDisplay::_clkGlyph(int x, int y, int digit, uint16_t lit, uint16_t off, uint16_t bg) {
+#if DWIN_CLK_UNLIT && DWIN_CLK_STYLE != 2                              /* a Roboto-szamjegyeknek nincs "kialudt" kepe */
+  _dwGlyph(CLK_SLOT, true, off, bg, x, y, CLK_CODE + 8);
+  if (digit >= 0) _dwGlyph(CLK_SLOT, false, lit, bg, x, y, CLK_CODE + digit);
+#else
+  _dwGlyph(CLK_SLOT, true, lit, bg, x, y, digit >= 0 ? CLK_CODE + digit : 0x20);
+#endif
+}
 
 void DwinTextDisplay::_segDraw(int x0, int y0, int W, int H, int T, int seg, uint16_t color) {
   const int half = H / 2, gp = 2, mid = (T - 1) / 2;
@@ -966,28 +975,20 @@ void DwinTextDisplay::_barClock() {
   const uint16_t off = bg;
 #endif
   uint8_t dg[4] = { (uint8_t)(ti.tm_hour / 10), (uint8_t)(ti.tm_hour % 10), (uint8_t)(ti.tm_min / 10), (uint8_t)(ti.tm_min % 10) };
-  int budget = 3;                                                      /* egy lepesben legfeljebb ennyi szegmens */
+
+  int budget = 2;                                                      /* egy lepesben legfeljebb ennyi szamjegy */
   for (uint8_t d = 0; d < 4 && budget > 0; d++) {
-    uint8_t want = CLK_SEG[dg[d]];
-    for (uint8_t s = 0; s < 7 && budget > 0; s++) {
-      bool w = (want >> s) & 1, drawn = (_clkDrawn[d] >> s) & 1, shown = (_clkMask[d] >> s) & 1;
-      if (drawn && shown == w) continue;
-      _clkSeg(clkDigitX(d), CLK_BY, s, w ? lit : off);
-      _clkDrawn[d] |= (1 << s);
-      if (w) _clkMask[d] |= (1 << s); else _clkMask[d] &= ~(1 << s);
-      budget--;
-    }
+    if (_clkMask[d] == dg[d] + 2) continue;                            /* 0: meg nincs kirajzolva, 1: ures, 2..11: a szamjegy + 2 */
+    _clkGlyph(clkDigitX(d), CLK_BY, dg[d], lit, off, bg);
+    _clkMask[d] = dg[d] + 2;
+    budget--;
   }
-  if (budget < 3) return;                                              /* meg dolgozunk a szamjegyeken */
+  if (budget < 2) return;                                              /* meg dolgozunk a szamjegyeken */
   /* kettospont */
   int8_t on = DWIN_CLK_BLINK ? ((ti.tm_sec & 1) == 0) : 1;
   if (on != _clkColon) {
     _clkColon = on;
-    int cx = clkDigitX(1) + CLK_W + CLK_G + (CLK_CW - CLK_T) / 2;
-    uint16_t c = on ? lit : off;
-    int y1 = CLK_BY + CLK_H / 3 - CLK_T / 2, y2 = CLK_BY + CLK_H * 2 / 3 - CLK_T / 2;
-    _dwBox(cx, y1, cx + CLK_T - 1, y1 + CLK_T - 1, c);
-    _dwBox(cx, y2, cx + CLK_T - 1, y2 + CLK_T - 1, c);
+    _dwGlyph(CLK_SLOT, true, on ? lit : off, bg, clkDigitX(1) + CLK_W, CLK_BY, CLK_CODE + 10);
     return;
   }
   /* a nap neve a yoRadio nyelvi fajljabol (LANG::dowf) */
@@ -1069,25 +1070,21 @@ void DwinTextDisplay::_barVolNum() {
 #else
   const uint16_t off = bg;
 #endif
-  const int pw = DWIN_VOL_PERCENT ? 20 + CLK_G * 2 : 0;                 /* a "%" jel helye (20x40-es font) */
-  const int tot = 3 * CLK_W + 2 * CLK_G + pw;
+  const int pw = DWIN_VOL_PERCENT ? 20 : 0;                 /* a "%" jel helye (20x40-es font) */
+  const int tot = 3 * CLK_W + pw;
   const int x0 = DWIN_LEFT + (DWIN_W - DWIN_LEFT - tot) / 2;
-  uint8_t want[3] = { (uint8_t)(v >= 100 ? CLK_SEG[v / 100] : 0), (uint8_t)(v >= 10 ? CLK_SEG[(v / 10) % 10] : 0), CLK_SEG[v % 10] };
-  int budget = 6;
+  const int vd[3] = { v >= 100 ? v / 100 : -1, v >= 10 ? (v / 10) % 10 : -1, v % 10 };   /* a felesleges nullak elmaradnak */
+  int budget = 3;
   for (uint8_t d = 0; d < 3 && budget > 0; d++) {
-    for (uint8_t sg = 0; sg < 7 && budget > 0; sg++) {
-      bool w = (want[d] >> sg) & 1, drawn = (_clkDrawn[d] >> sg) & 1, shown = (_clkMask[d] >> sg) & 1;
-      if (drawn && shown == w) continue;
-      _clkSeg(x0 + d * (CLK_W + CLK_G), CLK_BY, sg, w ? lit : off);
-      _clkDrawn[d] |= (1 << sg);
-      if (w) _clkMask[d] |= (1 << sg); else _clkMask[d] &= ~(1 << sg);
-      budget--;
-    }
+    if (_clkMask[d] == vd[d] + 2) continue;                            /* 0: meg nincs kirajzolva, 1: ures, 2..11: a szamjegy + 2 */
+    _clkGlyph(x0 + d * CLK_W, CLK_BY, vd[d], lit, off, bg);
+    _clkMask[d] = vd[d] + 2;
+    budget--;
   }
   if (_vnVal != 1) {
     _vnVal = 1;
 #if DWIN_VOL_PERCENT
-    _dwTextPx(6, lit, bg, x0 + 3 * CLK_W + 2 * CLK_G + CLK_G * 2, CLK_BY + CLK_H - 40, "%");
+    _dwTextPx(6, lit, bg, x0 + 3 * CLK_W, CLK_BY + CLK_H - 40, "%");
 #endif
   }
 }
@@ -1347,11 +1344,12 @@ void DwinTextDisplay::_barBadge() {}
 void DwinTextDisplay::_barClock() {}
 void DwinTextDisplay::_barVolNum() {}
 void DwinTextDisplay::_clkReset() {}
-void DwinTextDisplay::_clkSeg(int, int, int, uint16_t) {}
 void DwinTextDisplay::_segDraw(int, int, int, int, int, int, uint16_t) {}
 void DwinTextDisplay::_barSaver() {}
 void DwinTextDisplay::_svReset() {}
 void DwinTextDisplay::_dwTextPx(uint8_t, uint16_t, uint16_t, int, int, const char *) {}
+void DwinTextDisplay::_dwGlyph(uint8_t, bool, uint16_t, uint16_t, int, int, uint8_t) {}
+void DwinTextDisplay::_clkGlyph(int, int, int, uint16_t, uint16_t, uint16_t) {}
 void DwinTextDisplay::dwinBarsStep() {}
 void DwinTextDisplay::_dwBarsStepInner() {}
 #endif

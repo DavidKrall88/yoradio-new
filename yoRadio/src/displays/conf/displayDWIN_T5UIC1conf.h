@@ -88,9 +88,6 @@
 #ifndef DWIN_CLOCK
   #define DWIN_CLOCK       1           /* 0: nincs nagy ora */
 #endif
-#ifndef DWIN_CLK_H
-  #define DWIN_CLK_H       100         /* a szamjegyek legnagyobb magassaga (px); a hely/szelesseg szerint kisebb is lehet */
-#endif
 #ifndef DWIN_CLK_UNLIT
   #define DWIN_CLK_UNLIT   1           /* 1: a nem vilagito szegmensek halvanyan latszanak (mint a regi LED-kijelzokon) */
 #endif
@@ -102,6 +99,13 @@
 #endif
 #ifndef DWIN_CLK_BLINK
   #define DWIN_CLK_BLINK   1           /* 1: a kettospont masodpercenkent villog */
+#endif
+  /* A HZK-t a tools/make_hzk.py keszti; gyari HZK-val a szamjegyek nem jelennek meg. */
+#ifndef DWIN_CLK_STYLE
+  #define DWIN_CLK_STYLE   1           /* 0: rajzolt 7 szegmens (hegyes veg), 1: DSEG7 Classic, 2: Roboto Condensed Light */
+#endif
+#ifndef DWIN_GLYPH_MS
+  #define DWIN_GLYPH_MS    10          /* a nagy glyph kirajzolasa utan ennyi ms-ig nem kuldunk (a kijelzo foglalt) */
 #endif
 #ifndef DWIN_VOL_H
   #define DWIN_VOL_H       16          /* hangerosav magassaga (keret + kitoltes); a felirat 8x16-os fonttal ebbe fer */
